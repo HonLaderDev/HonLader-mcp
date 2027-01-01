@@ -289,7 +289,7 @@
           "type": "string"
         },
         "password": {
-          "description": "initial password; when empty ZITADEL sends an activation email",
+          "description": "initial password; when empty HonLader sends an activation email",
           "minLength": 8,
           "type": "string"
         },
@@ -321,7 +321,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "ZITADEL user ID"
+        "description": "HonLader user ID"
       }
     ],
     "highRisk": true
@@ -402,7 +402,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "ZITADEL user ID"
+        "description": "HonLader user ID"
       }
     ],
     "highRisk": true
@@ -503,7 +503,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "ZITADEL user ID"
+        "description": "HonLader user ID"
       }
     ],
     "highRisk": false
@@ -846,7 +846,7 @@
     "id": "listUsers",
     "method": "GET",
     "path": "/users",
-    "summary": "list ZITADEL users (M1 authorization \u0026 audit baseline)",
+    "summary": "list HonLader users (M1 authorization \u0026 audit baseline)",
     "tag": "Users",
     "params": [
       {
@@ -898,7 +898,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "ZITADEL user ID"
+        "description": "HonLader user ID"
       }
     ],
     "highRisk": true
@@ -917,7 +917,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "ZITADEL user ID"
+        "description": "HonLader user ID"
       }
     ],
     "highRisk": true
@@ -1125,7 +1125,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "ZITADEL user ID"
+        "description": "HonLader user ID"
       }
     ],
     "body": {
@@ -1157,7 +1157,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "ZITADEL user ID"
+        "description": "HonLader user ID"
       }
     ],
     "highRisk": true
@@ -1524,7 +1524,7 @@
         "schema": {
           "type": "string"
         },
-        "description": "ZITADEL user ID"
+        "description": "HonLader user ID"
       }
     ],
     "body": {

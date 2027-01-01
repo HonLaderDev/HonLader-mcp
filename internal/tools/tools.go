@@ -110,7 +110,7 @@ func buildSchema(o Op) map[string]any {
 	}
 	props["orgId"] = map[string]any{
 		"type":        "string",
-		"description": "Optional numeric ZITADEL organization ID sent as X-Console-Org; required for org-scoped grants.",
+		"description": "Optional numeric HonLader organization ID sent as X-Console-Org; required for org-scoped grants.",
 	}
 	out := map[string]any{"type": "object", "properties": props}
 	if len(required) > 0 {

@@ -28,7 +28,7 @@ go build -o bin/honlader-mcp ./cmd/server
 }
 ```
 
-首次让 AI 调用 `honlader_login`：它会返回验证网址与用户码，在浏览器打开并完成 ZITADEL 登录及用户委托。凭据优先保存在操作系统凭据库，不可用时退化为内存态并给出提示。`honlader_auth_state` 查看账号与连接状态（不返回凭据），`honlader_logout` 退出并清除凭据。
+首次让 AI 调用 `honlader_login`：它会返回验证网址与用户码，在浏览器打开并完成 HonLader 登录及用户委托。凭据优先保存在操作系统凭据库，不可用时退化为内存态并给出提示。`honlader_auth_state` 查看账号与连接状态（不返回凭据），`honlader_logout` 退出并清除凭据。
 
 可选环境变量：
 
@@ -67,4 +67,4 @@ go test ./... && go vet ./...
 go run ./scripts/smoke list  # 列举全部工具
 ```
 
-Go 1.27+、官方 MCP Go SDK（`github.com/modelcontextprotocol/go-sdk`）、运行中的 HonLader Console BFF 与 ZITADEL。
+Go 1.27+、官方 MCP Go SDK（`github.com/modelcontextprotocol/go-sdk`）、运行中的 HonLader Console BFF 与 HonLader。
