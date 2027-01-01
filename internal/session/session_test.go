@@ -5,87 +5,122 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func TestBrowserLoginAndCSRF(t *testing.T) {
+func TestDeviceAuthorizationDelegationAndApproval(t *testing.T) {
 	var polls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var delegated atomic.Bool
+	var decided atomic.Bool
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/login/start":
+		case r.URL.Path == "/api/v1/mcp/discovery":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"login_id":      "0123456789abcdef",
-				"authorize_url": "http://idp/authorize",
+				"issuer": srv.URL, "deviceAuthorizationEndpoint": srv.URL + "/device",
+				"tokenEndpoint": srv.URL + "/token", "localClientId": "client-1",
+				"scope": "openid profile offline_access",
 			})
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/auth/login/status":
+		case r.URL.Path == "/device":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"device_code": "dc", "user_code": "ABCD-EFGH",
+				"verification_uri":          srv.URL + "/verify",
+				"verification_uri_complete": srv.URL + "/verify?user_code=ABCD-EFGH",
+				"expires_in":                300, "interval": 1,
+			})
+		case r.URL.Path == "/token":
 			if polls.Add(1) == 1 {
-				w.WriteHeader(http.StatusAccepted)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "authorization_pending"})
 				return
 			}
-			http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "sess-1", Path: "/"})
-			http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: "tok-1", Path: "/"})
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": "OK", "subject": "42", "csrfToken": "tok-1"})
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/auth/state":
-			if c, err := r.Cookie(sessionCookie); err != nil || c.Value != "sess-1" {
-				t.Errorf("missing session cookie: %v", err)
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "device-token"})
+		case r.URL.Path == "/api/v1/mcp/connections":
+			if r.Header.Get("Authorization") != "Bearer device-token" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"authenticated": true, "subject": "42", "csrfToken": "tok-1",
-				"permissions": []string{"console.admin"},
+				"connectionId": "conn-1", "delegationRequired": true,
+				"delegationUrl": srv.URL + "/delegate", "subject": "sub-1",
 			})
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/users":
-			if got := r.Header.Get(csrfHeader); got != "tok-1" {
-				t.Errorf("CSRF header = %q, want tok-1", got)
+		case r.URL.Path == "/api/v1/mcp/local/token":
+			if !delegated.Load() {
+				w.WriteHeader(http.StatusForbidden)
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "DELEGATION_REQUIRED", "delegationUrl": srv.URL + "/delegate"})
+				return
 			}
-			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(`{"id":"u1"}`))
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "bff-token", "expires_in": 900})
+		case r.URL.Path == "/api/v1/users" && r.Method == http.MethodPost:
+			if r.Header.Get("Authorization") != "Bearer bff-token" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.WriteHeader(http.StatusAccepted)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "approval_required", "requestId": "req-1", "consoleUrl": srv.URL + "/approvals/req-1",
+			})
+		case r.URL.Path == "/api/v1/mcp/approvals/req-1":
+			if !decided.Load() {
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": "pending"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "resultStatus": 201, "resultBody": `{"id":"u1"}`})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	defer srv.Close()
 
-	state := filepath.Join(t.TempDir(), "session.json")
-	s, err := New(srv.URL, state)
+	s, err := New(srv.URL, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Ensure(context.Background()); err != ErrNotLoggedIn {
-		t.Fatalf("Ensure before login = %v, want ErrNotLoggedIn", err)
+	if err := s.Ensure(context.Background()); err == nil || !strings.Contains(err.Error(), "honlader_login") {
+		t.Fatalf("Ensure before login = %v", err)
 	}
-	u, err := s.StartLogin(context.Background())
-	if err != nil || u != "http://idp/authorize" {
-		t.Fatalf("StartLogin = %q, %v", u, err)
+	info, err := s.StartLogin(context.Background())
+	if err != nil || info.UserCode != "ABCD-EFGH" {
+		t.Fatalf("StartLogin = %+v, %v", info, err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if s.State().Authenticated {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !s.State().Authenticated || !s.State().NeedsUserAction {
+		t.Fatalf("unexpected state after device auth: %+v", s.State())
+	}
+	if err := s.Ensure(context.Background()); err == nil || !strings.Contains(err.Error(), "DELEGATION_REQUIRED") {
+		t.Fatalf("Ensure before delegation = %v", err)
+	}
+	delegated.Store(true)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	if err := s.Ensure(ctx); err != nil {
-		t.Fatalf("Ensure after login: %v", err)
-	}
-	ok, sub, perms := s.Info()
-	if !ok || sub != "42" || len(perms) != 1 {
-		t.Fatalf("Info = %v %q %v", ok, sub, perms)
-	}
+	go func() {
+		time.Sleep(3 * time.Second)
+		decided.Store(true)
+	}()
 	res, err := s.Do(ctx, http.MethodPost, "/api/v1/users", nil, []byte(`{}`), "")
-	if err != nil || res.Status != http.StatusCreated {
+	if err != nil || res.Status != 201 || string(res.Body) != `{"id":"u1"}` {
 		t.Fatalf("Do = %+v, %v", res, err)
 	}
+	if err := s.Logout(ctx); err != nil || s.State().Authenticated {
+		t.Fatalf("Logout = %v, state=%+v", err, s.State())
+	}
+}
 
-	// Restore in a new instance from the saved state file.
-	s2, err := New(srv.URL, state)
+func TestWithTokenIsRequestScoped(t *testing.T) {
+	s, err := New("http://localhost:8080", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s2.Ensure(ctx); err != nil {
-		t.Fatalf("restored session invalid: %v", err)
-	}
-	if err := s2.Logout(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if ok, _, _ := s2.Info(); ok {
-		t.Fatal("still logged in after logout")
+	scoped := s.WithToken("bff-token")
+	if scoped.bffToken != "bff-token" || s.bffToken != "" {
+		t.Fatal("WithToken leaked into parent session")
 	}
 }

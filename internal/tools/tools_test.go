@@ -27,10 +27,8 @@ func TestGeneratedSpec(t *testing.T) {
 		if _, ok := props["orgId"]; !ok {
 			t.Fatalf("missing orgId for %s", op.ID)
 		}
-		if op.HighRisk {
-			if _, ok := props["confirm"]; !ok {
-				t.Fatalf("missing confirm on high-risk op %s", op.ID)
-			}
+		if _, ok := props["confirm"]; ok {
+			t.Fatalf("legacy confirm parameter must not be exposed on %s; policy and approval are enforced by BFF", op.ID)
 		}
 	}
 }

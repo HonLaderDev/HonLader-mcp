@@ -112,12 +112,6 @@ func buildSchema(o Op) map[string]any {
 		"type":        "string",
 		"description": "Optional numeric ZITADEL organization ID sent as X-Console-Org; required for org-scoped grants.",
 	}
-	if o.HighRisk {
-		props["confirm"] = map[string]any{
-			"type":        "boolean",
-			"description": "Must be true to execute this high-risk write operation; false returns a preview only.",
-		}
-	}
 	out := map[string]any{"type": "object", "properties": props}
 	if len(required) > 0 {
 		out["required"] = required
@@ -163,22 +157,6 @@ func call(ctx context.Context, sess *session.Session, o Op, args map[string]any)
 		}
 	}
 	orgID, _ := args["orgId"].(string)
-
-	if o.HighRisk {
-		confirmed, _ := args["confirm"].(bool)
-		if !confirmed {
-			preview, _ := json.MarshalIndent(map[string]any{
-				"tool":    "console_" + o.ID,
-				"method":  o.Method,
-				"path":    path,
-				"query":   query,
-				"orgId":   orgID,
-				"body":    body,
-				"message": "High-risk write: review the request and call again with confirm=true to execute.",
-			}, "", "  ")
-			return text(string(preview)), nil, nil
-		}
-	}
 
 	var payload []byte
 	if o.Body != nil {

@@ -1,363 +1,520 @@
-// Package session manages the MCP's browser-delegated Console login.
+// Package session implements RFC 8628 device authorization, per-connection
+// credential storage and BFF-bound request handling for HonLader-mcp.
 //
-// 包 session 管理 MCP 的浏览器委托登录态：给用户授权 URL，后台轮询 BFF 登录结果并复用会话 Cookie 与 CSRF。
+// 包 session 实现 RFC 8628 设备授权、按连接隔离的凭据存储与面向 BFF 的请求处理。
 package session
 
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/zalando/go-keyring"
 )
 
-const (
-	sessionCookie = "hl_console_session"
-	csrfCookie    = "hl_console_csrf"
-	csrfHeader    = "X-CSRF-Token"
-	orgHeader     = "X-Console-Org"
-)
-
-// ErrNotLoggedIn indicates that the user has not completed browser login yet.
+// Result: 一次 HTTP 调用的响应
 //
-// ErrNotLoggedIn 表示用户尚未完成浏览器登录。
-var ErrNotLoggedIn = errors.New("not logged in: call honlader_login and open the returned URL in a browser")
-
-// Saved is the minimal on-disk session state (chmod 0600).
-//
-// Saved 是落盘的最小会话状态（0600）。
-type Saved struct {
-	SessionToken string   `json:"session_token"`
-	CSRFCookie   string   `json:"csrf_cookie"`
-	CSRFHeader   string   `json:"csrf_header"`
-	Subject      string   `json:"subject"`
-	Permissions  []string `json:"permissions"`
-	Cookies      []Cookie `json:"cookies,omitempty"`
-}
-
-// Cookie stores one cookie for restoring the jar.
-//
-// Cookie 保存一个用于恢复 CookieJar 的条目。
-type Cookie struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
-}
-
-// Result is one API response.
-//
-// Result 表示一次 API 响应。
+// Result: response of one HTTP call
 type Result struct {
+	// Status: HTTP 状态码
+	//
+	// Status: HTTP status code
 	Status int
-	Body   []byte
+	// Body: 响应体
+	//
+	// Body: response body
+	Body []byte
 }
 
-// Session holds the HTTP client, cookie jar and login state.
+// LoginInfo: 展示给用户的设备授权信息
 //
-// Session 持有 HTTP 客户端、CookieJar 与登录状态。
+// LoginInfo: device authorization details shown to the user
+type LoginInfo struct {
+	// Issuer: 目标实例
+	//
+	// Issuer: target instance issuer
+	Issuer string `json:"issuer"`
+	// VerificationURI: 官方验证地址
+	//
+	// VerificationURI: official verification URL
+	VerificationURI string `json:"verificationUri"`
+	// VerificationURIComplete: 含用户码的验证地址
+	//
+	// VerificationURIComplete: verification URL with user code embedded
+	VerificationURIComplete string `json:"verificationUriComplete"`
+	// UserCode: 用户码
+	//
+	// UserCode: short user code
+	UserCode string `json:"userCode"`
+	// ExpiresIn: 设备码有效期秒数
+	//
+	// ExpiresIn: device code lifetime in seconds
+	ExpiresIn int `json:"expiresIn"`
+	// Interval: 轮询间隔秒数
+	//
+	// Interval: polling interval in seconds
+	Interval int `json:"interval"`
+	// MemoryOnly: 凭据库是否不可用
+	//
+	// MemoryOnly: whether OS credential store is unavailable
+	MemoryOnly bool `json:"memoryOnly"`
+}
+
+// State: 当前连接的非敏感状态
+//
+// State: non-sensitive state of the current connection
+type State struct {
+	// Authenticated: 已完成设备授权与连接登记
+	//
+	// Authenticated: device authorization and connection registration completed
+	Authenticated bool `json:"authenticated"`
+	// Ready: 已完成本人委托，可以调用管理工具
+	//
+	// Ready: user delegation completed and management calls available
+	Ready bool `json:"ready"`
+	// NeedsUserAction: 需要本人打开委托链接
+	//
+	// NeedsUserAction: user must open the delegation link
+	NeedsUserAction bool `json:"needsUserAction"`
+	// DelegationURL: 本人一次性授权链接
+	//
+	// DelegationURL: one-time delegation URL for the user
+	DelegationURL string `json:"delegationUrl,omitempty"`
+	// ConnectionID: 连接 ID
+	//
+	// ConnectionID: connection ID
+	ConnectionID string `json:"connectionId,omitempty"`
+	// Subject: 已授权用户 sub
+	//
+	// Subject: authorized user subject
+	Subject string `json:"subject,omitempty"`
+	// LoginName: 登录名，仅展示
+	//
+	// LoginName: display-only login name
+	LoginName string `json:"loginName,omitempty"`
+	// Issuer: 目标身份签发方
+	//
+	// Issuer: target identity issuer
+	Issuer string `json:"issuer,omitempty"`
+	// MemoryOnly: 凭据仅驻内存
+	//
+	// MemoryOnly: credentials are memory-only
+	MemoryOnly bool `json:"memoryOnly"`
+	// Error: 最近一次登录错误
+	//
+	// Error: latest login error
+	Error string `json:"error,omitempty"`
+}
+
+// Discovery: 实例公开发现响应
+//
+// Discovery: public instance discovery response
+type Discovery struct {
+	// Issuer: 可信签发方
+	//
+	// Issuer: trusted issuer
+	Issuer string `json:"issuer"`
+	// DeviceAuthorizationEndpoint: RFC 8628 端点
+	//
+	// DeviceAuthorizationEndpoint: RFC 8628 endpoint
+	DeviceAuthorizationEndpoint string `json:"deviceAuthorizationEndpoint"`
+	// TokenEndpoint: ZITADEL 令牌端点
+	//
+	// TokenEndpoint: ZITADEL token endpoint
+	TokenEndpoint string `json:"tokenEndpoint"`
+	// LocalClientID: Native 公开客户端 ID
+	//
+	// LocalClientID: public Native client ID
+	LocalClientID string `json:"localClientId"`
+	// Scope: 设备授权范围
+	//
+	// Scope: device authorization scope
+	Scope string `json:"scope"`
+}
+
+// Session: 一条本地 MCP 连接；远程 HTTP 模式使用请求级令牌覆盖
+//
+// Session: one local MCP connection; remote HTTP mode supplies a per-request token
 type Session struct {
+	// BaseURL: 目标 BFF 地址
+	//
+	// BaseURL: target BFF base URL
 	BaseURL string
-	State   string
+	// StatePath: 兼容旧启动参数，新模型不使用明文会话文件
+	//
+	// StatePath: kept for CLI compatibility; the new model never stores plaintext sessions
+	StatePath string
+	// httpClient: 受限 HTTP 客户端
+	//
+	// httpClient: bounded HTTP client
+	httpClient *http.Client
 
-	mu        sync.Mutex
-	client    *http.Client
-	jar       *http.CookieJar
-	csrf      string
-	subject   string
-	perms     []string
-	auth      bool
-	loginID   string
-	loginErr  error
-	loginDone chan struct{}
+	mu            sync.Mutex
+	disc          Discovery
+	interval      int
+	expiresAt     time.Time
+	deviceToken   string
+	connID        string
+	delegationURL string
+	subject       string
+	loginName     string
+	bffToken      string
+	bffExp        time.Time
+	loginErr      error
+	keyOK         bool
+	keyUser       string
+	cancelPoll    context.CancelFunc
 }
 
-// New creates a session and restores a previously saved one if available.
+const keyringService = "honlader-mcp"
+
+// New: 构造会话并探测操作系统凭据库
 //
-// New 创建会话，并尝试恢复此前保存的登录态。
+// New: construct a session and probe the OS credential store
 func New(baseURL, statePath string) (*Session, error) {
-	var jar http.CookieJar
-	var err error
-	jar, err = cookiejar.New(nil)
-	if err != nil {
-		return nil, err
-	}
 	s := &Session{
-		BaseURL: strings.TrimRight(baseURL, "/"),
-		State:   statePath,
-		jar:     &jar,
-		client:  &http.Client{Jar: jar, Timeout: 30 * time.Second},
+		BaseURL:    strings.TrimRight(baseURL, "/"),
+		StatePath:  statePath,
+		httpClient: &http.Client{Timeout: 30 * time.Second},
 	}
-	if statePath != "" {
-		_ = s.restore()
+	probe := "honlader-mcp:keyring-probe"
+	var value string
+	if keyringCall(func() error { return keyring.Set(keyringService, probe, "1") }, 300*time.Millisecond) == nil {
+		if keyringCall(func() error {
+			var err error
+			value, err = keyring.Get(keyringService, probe)
+			return err
+		}, 300*time.Millisecond) == nil && value == "1" {
+			s.keyOK = true
+			_ = keyringCall(func() error { return keyring.Delete(keyringService, probe) }, 300*time.Millisecond)
+		}
 	}
 	return s, nil
 }
 
-func (s *Session) restore() error {
-	raw, err := os.ReadFile(s.State)
-	if err != nil {
-		return err
-	}
-	var sv Saved
-	if err := json.Unmarshal(raw, &sv); err != nil {
-		return err
-	}
-	if sv.SessionToken == "" {
-		return errors.New("empty session token")
-	}
-	u, err := url.Parse(s.BaseURL)
-	if err != nil {
-		return err
-	}
-	cookies := sv.Cookies
-	if len(cookies) == 0 {
-		cookies = []Cookie{
-			{Name: sessionCookie, Value: sv.SessionToken},
-			{Name: csrfCookie, Value: sv.CSRFCookie},
-		}
-	}
-	list := make([]*http.Cookie, 0, len(cookies))
-	for _, c := range cookies {
-		list = append(list, &http.Cookie{Name: c.Name, Value: c.Value, Path: "/"})
-	}
-	(*s.jar).SetCookies(u, list)
-	state, err := s.authState(context.Background())
-	if err != nil || !state.Authenticated {
-		(*s.jar).SetCookies(u, nil)
-		return errors.New("saved session expired")
-	}
-	s.mu.Lock()
-	if state.CSRF != nil {
-		s.csrf = *state.CSRF
-	} else {
-		// /auth/state only echoes csrfToken when the request also carries the
-		// X-CSRF-Token header; a restored session uses the stored CSRF cookie.
-		for _, c := range (*s.jar).Cookies(u) {
-			if c.Name == csrfCookie {
-				s.csrf = c.Value
-			}
-		}
-	}
-	s.subject = state.Subject
-	s.perms = state.Permissions
-	s.auth = true
-	s.mu.Unlock()
-	return nil
-}
-
-func (s *Session) save() {
-	if s.State == "" {
-		return
-	}
-	u, err := url.Parse(s.BaseURL)
-	if err != nil {
-		return
-	}
-	sv := Saved{
-		Subject:     s.subject,
-		Permissions: s.perms,
-		CSRFHeader:  s.csrf,
-	}
-	for _, c := range (*s.jar).Cookies(u) {
-		sv.Cookies = append(sv.Cookies, Cookie{Name: c.Name, Value: c.Value})
-		if c.Name == sessionCookie {
-			sv.SessionToken = c.Value
-		}
-		if c.Name == csrfCookie {
-			sv.CSRFCookie = c.Value
-		}
-	}
-	if sv.SessionToken == "" {
-		return
-	}
-	data, err := json.MarshalIndent(sv, "", "  ")
-	if err != nil {
-		return
-	}
-	_ = os.MkdirAll(filepath.Dir(s.State), 0o700)
-	_ = os.WriteFile(s.State, data, 0o600)
-}
-
-// State is the BFF /auth/state response.
+// keyringCall: 为操作系统凭据库调用设置超时，避免无会话总线时 dbus autolaunch 阻塞
 //
-// State 对应 BFF /auth/state 响应。
-type State struct {
-	Authenticated bool     `json:"authenticated"`
-	Subject       string   `json:"subject"`
-	CSRF          *string  `json:"csrfToken"`
-	Permissions   []string `json:"permissions"`
+// keyringCall: bound OS credential store calls so dbus autolaunch cannot block startup
+func keyringCall(fn func() error, timeout time.Duration) error {
+	done := make(chan error, 1)
+	go func() { done <- fn() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(timeout):
+		return errors.New("credential store timeout")
+	}
 }
 
-func (s *Session) authState(ctx context.Context) (State, error) {
-	resp, err := s.Do(ctx, http.MethodGet, "/api/v1/auth/state", nil, nil, "")
-	if err != nil {
-		return State{}, err
-	}
-	var st State
-	if err := json.Unmarshal(resp.Body, &st); err != nil {
-		return State{}, err
-	}
-	return st, nil
-}
-
-// StartLogin starts a BFF login transaction, starts polling in the background,
-// and returns the URL the user must open in a browser.
+// StartLogin: 发起 RFC 8628 设备授权，返回用户需在浏览器打开的链接与用户码
 //
-// StartLogin 发起 BFF 登录事务，后台轮询结果，并返回需要用户在浏览器打开的 URL。
-func (s *Session) StartLogin(ctx context.Context) (string, error) {
-	s.mu.Lock()
-	if s.auth {
-		s.mu.Unlock()
-		return "", errors.New("already logged in")
-	}
-	if s.loginDone != nil {
-		select {
-		case <-s.loginDone:
-		default:
-			s.mu.Unlock()
-			return "", errors.New("login already in progress; wait for it to finish")
-		}
-	}
-	s.mu.Unlock()
-
-	resp, err := s.Do(ctx, http.MethodPost, "/api/v1/auth/login/start", nil, []byte("{}"), "")
+// StartLogin: start RFC 8628 device authorization and return the URL and user code
+func (s *Session) StartLogin(ctx context.Context) (*LoginInfo, error) {
+	disc, err := s.discover(ctx)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var start struct {
-		LoginID       string `json:"loginId"`
-		AuthorizeURL  string `json:"authorizeUrl"`
-		LoginIDS      string `json:"login_id"`
-		AuthorizeURLS string `json:"authorize_url"`
+	form := url.Values{"client_id": {disc.LocalClientID}, "scope": {disc.Scope}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, disc.DeviceAuthorizationEndpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
 	}
-	if err := json.Unmarshal(resp.Body, &start); err != nil {
-		return "", fmt.Errorf("invalid login/start response: %s", string(resp.Body))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return nil, err
 	}
-	if start.LoginID == "" {
-		start.LoginID = start.LoginIDS
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return nil, fmt.Errorf("device authorization failed: %s", strings.TrimSpace(string(raw)))
 	}
-	if start.AuthorizeURL == "" {
-		start.AuthorizeURL = start.AuthorizeURLS
+	var dev struct {
+		DeviceCode              string `json:"device_code"`
+		UserCode                string `json:"user_code"`
+		VerificationURI         string `json:"verification_uri"`
+		VerificationURIComplete string `json:"verification_uri_complete"`
+		ExpiresIn               int    `json:"expires_in"`
+		Interval                int    `json:"interval"`
 	}
-	if start.LoginID == "" || start.AuthorizeURL == "" {
-		return "", fmt.Errorf("invalid login/start response: %s", string(resp.Body))
+	if err := json.NewDecoder(resp.Body).Decode(&dev); err != nil || dev.DeviceCode == "" {
+		return nil, errors.New("invalid device authorization response")
 	}
-	done := make(chan struct{})
+	if dev.Interval < 1 {
+		dev.Interval = 5
+	}
 	s.mu.Lock()
-	s.loginID = start.LoginID
+	if s.cancelPoll != nil {
+		s.cancelPoll()
+	}
+	pollCtx, cancel := context.WithCancel(context.Background())
+	s.cancelPoll = cancel
+	s.disc = disc
+	s.interval = dev.Interval
+	s.expiresAt = time.Now().Add(time.Duration(dev.ExpiresIn) * time.Second)
 	s.loginErr = nil
-	s.loginDone = done
+	s.bffToken = ""
+	s.bffExp = time.Time{}
 	s.mu.Unlock()
-
-	go s.poll(start.LoginID, done)
-	return start.AuthorizeURL, nil
+	go s.pollDevice(pollCtx, dev.DeviceCode, dev.Interval, s.expiresAt)
+	return &LoginInfo{
+		Issuer:                  disc.Issuer,
+		VerificationURI:         dev.VerificationURI,
+		VerificationURIComplete: dev.VerificationURIComplete,
+		UserCode:                dev.UserCode,
+		ExpiresIn:               dev.ExpiresIn,
+		Interval:                dev.Interval,
+		MemoryOnly:              !s.keyOK,
+	}, nil
 }
 
-func (s *Session) poll(loginID string, done chan struct{}) {
-	defer close(done)
-	deadline := time.Now().Add(5 * time.Minute)
-	for time.Now().Before(deadline) {
-		q := url.Values{"login_id": {loginID}}
-		hdr := http.Header{"X-Login-Result-Peek": {"1"}}
-		resp, err := s.do(context.Background(), http.MethodGet, "/api/v1/auth/login/status", q, nil, "", hdr)
-		if err == nil && resp.Status == http.StatusOK {
-			var ok struct {
-				Status    string  `json:"status"`
-				Subject   *string `json:"subject"`
-				CSRFToken *string `json:"csrfToken"`
+func (s *Session) pollDevice(ctx context.Context, deviceCode string, interval int, deadline time.Time) {
+	for {
+		if ctx.Err() != nil || time.Now().After(deadline) {
+			s.mu.Lock()
+			if s.loginErr == nil && !s.authenticatedLocked() {
+				s.loginErr = errors.New("device code expired; call honlader_login again")
 			}
-			_ = json.Unmarshal(resp.Body, &ok)
-			st, err := s.authState(context.Background())
-			if err != nil || !st.Authenticated {
+			s.mu.Unlock()
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Duration(interval) * time.Second):
+		}
+		s.mu.Lock()
+		disc := s.disc
+		s.mu.Unlock()
+		form := url.Values{
+			"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
+			"device_code": {deviceCode},
+			"client_id":   {disc.LocalClientID},
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, disc.TokenEndpoint, strings.NewReader(form.Encode()))
+		if err != nil {
+			return
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := s.httpClient.Do(req)
+		if err != nil {
+			continue
+		}
+		var tr struct {
+			AccessToken string `json:"access_token"`
+			Error       string `json:"error"`
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&tr)
+		_ = resp.Body.Close()
+		switch tr.Error {
+		case "":
+			if tr.AccessToken == "" {
+				continue
+			}
+			if err := s.registerConnection(ctx, tr.AccessToken); err != nil {
 				s.mu.Lock()
-				s.loginErr = errors.New("session not active after login status OK")
+				s.loginErr = err
 				s.mu.Unlock()
 				return
 			}
 			s.mu.Lock()
-			s.auth = true
-			s.subject = st.Subject
-			s.perms = st.Permissions
-			if st.CSRF != nil {
-				s.csrf = *st.CSRF
-			} else if ok.CSRFToken != nil {
-				s.csrf = *ok.CSRFToken
-			}
+			s.deviceToken = tr.AccessToken
 			s.mu.Unlock()
-			s.save()
+			_ = s.saveCredential()
 			return
-		}
-		if os.Getenv("HONLADER_MCP_DEBUG") != "" {
-			fmt.Fprintf(os.Stderr, "poll status=%d body=%s err=%v\n", resp.Status, string(resp.Body), err)
-		}
-		if err == nil && resp.Status == http.StatusGone {
+		case "authorization_pending":
+			continue
+		case "slow_down":
+			interval += 5
+			continue
+		default:
 			s.mu.Lock()
-			s.loginErr = errors.New("login transaction expired; call honlader_login again")
+			s.loginErr = fmt.Errorf("device authorization %s", tr.Error)
 			s.mu.Unlock()
 			return
 		}
-		time.Sleep(1 * time.Second)
 	}
-	s.mu.Lock()
-	s.loginErr = errors.New("login timed out; call honlader_login again")
-	s.mu.Unlock()
 }
 
-// Ensure waits for a pending browser login and returns ErrNotLoggedIn otherwise.
+func (s *Session) registerConnection(ctx context.Context, deviceToken string) error {
+	resp, err := s.DoWithToken(ctx, http.MethodPost, "/api/v1/mcp/connections", nil, mustJSON(map[string]any{"label": "Local AI Client"}), "", deviceToken)
+	if err != nil {
+		return err
+	}
+	if resp.Status < 200 || resp.Status >= 300 {
+		return fmt.Errorf("connection registration failed (HTTP %d): %s", resp.Status, string(resp.Body))
+	}
+	var out struct {
+		ConnectionID  string `json:"connectionId"`
+		DelegationURL string `json:"delegationUrl"`
+		Subject       string `json:"subject"`
+		LoginName     string `json:"loginName"`
+	}
+	if err := json.Unmarshal(resp.Body, &out); err != nil || out.ConnectionID == "" {
+		return errors.New("invalid connection registration response")
+	}
+	s.mu.Lock()
+	s.connID = out.ConnectionID
+	s.delegationURL = out.DelegationURL
+	s.subject = out.Subject
+	s.loginName = out.LoginName
+	s.keyUser = keyUser(s.BaseURL, s.disc.LocalClientID, out.Subject, out.ConnectionID)
+	s.mu.Unlock()
+	if s.keyOK {
+		if err := keyringCall(func() error { return keyring.Set(keyringService, s.keyUser, deviceToken) }, 2*time.Second); err != nil {
+			s.mu.Lock()
+			s.keyOK = false
+			s.mu.Unlock()
+		}
+	}
+	return nil
+}
+
+// State: 返回当前连接状态，不返回任何凭据
 //
-// Ensure 等待进行中的浏览器登录完成；否则返回 ErrNotLoggedIn。
+// State: return non-sensitive connection state, never credentials
+func (s *Session) State() State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := State{
+		Authenticated:   s.authenticatedLocked(),
+		Ready:           s.bffToken != "" && time.Now().Before(s.bffExp),
+		NeedsUserAction: s.authenticatedLocked() && s.delegationURL != "",
+		DelegationURL:   s.delegationURL,
+		ConnectionID:    s.connID,
+		Subject:         s.subject,
+		LoginName:       s.loginName,
+		Issuer:          s.disc.Issuer,
+		MemoryOnly:      !s.keyOK,
+	}
+	if s.loginErr != nil {
+		st.Error = s.loginErr.Error()
+	}
+	return st
+}
+
+func (s *Session) authenticatedLocked() bool {
+	return s.connID != "" && s.deviceToken != ""
+}
+
+// Ensure: 确保已取得 BFF 受限令牌；未委托时返回本人授权链接
+//
+// Ensure: ensure a BFF-bound token, returning the delegation URL when needed
 func (s *Session) Ensure(ctx context.Context) error {
 	s.mu.Lock()
-	if s.auth {
+	if s.bffToken != "" && time.Now().Before(s.bffExp) {
 		s.mu.Unlock()
 		return nil
 	}
-	done := s.loginDone
+	if !s.authenticatedLocked() {
+		err := s.loginErr
+		if err == nil {
+			err = errors.New("not logged in; call honlader_login")
+		}
+		s.mu.Unlock()
+		return err
+	}
+	deviceToken, connID := s.deviceToken, s.connID
 	s.mu.Unlock()
-	if done == nil {
-		return ErrNotLoggedIn
+	payload := mustJSON(map[string]any{"connectionId": connID})
+	resp, err := s.DoWithToken(ctx, http.MethodPost, "/api/v1/mcp/local/token", nil, payload, "", deviceToken)
+	if err != nil {
+		return err
 	}
-	select {
-	case <-done:
-	case <-ctx.Done():
-		return ctx.Err()
+	if resp.Status != http.StatusOK {
+		var out struct {
+			Code          string `json:"code"`
+			Message       string `json:"message"`
+			DelegationURL string `json:"delegationUrl"`
+		}
+		_ = json.Unmarshal(resp.Body, &out)
+		if out.DelegationURL != "" {
+			s.mu.Lock()
+			s.delegationURL = out.DelegationURL
+			s.mu.Unlock()
+		}
+		return fmt.Errorf("authorization not ready (%s): open %s in your browser to complete delegation", out.Code, out.DelegationURL)
+	}
+	var out struct {
+		AccessToken string `json:"access_token"`
+		ExpiresIn   int    `json:"expires_in"`
+	}
+	if err := json.Unmarshal(resp.Body, &out); err != nil || out.AccessToken == "" {
+		return errors.New("invalid local token response")
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.auth {
-		return nil
-	}
-	if s.loginErr != nil {
-		return s.loginErr
-	}
-	return ErrNotLoggedIn
+	s.bffToken = out.AccessToken
+	s.bffExp = time.Now().Add(time.Duration(out.ExpiresIn) * time.Second)
+	s.delegationURL = ""
+	s.mu.Unlock()
+	return nil
 }
 
-// Info returns current authentication state.
+// Logout: 撤销本连接并清理本地凭据
 //
-// Info 返回当前登录态信息。
-func (s *Session) Info() (bool, string, []string) {
+// Logout: revoke this connection and clear local credentials
+func (s *Session) Logout(ctx context.Context) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.auth, s.subject, append([]string{}, s.perms...)
+	token, keyUser := s.bffToken, s.keyUser
+	if s.cancelPoll != nil {
+		s.cancelPoll()
+	}
+	s.mu.Unlock()
+	if token != "" {
+		_, _ = s.DoWithToken(ctx, http.MethodPost, "/api/v1/mcp/logout", nil, nil, "", token)
+	}
+	if keyUser != "" && s.keyOK {
+		_ = keyringCall(func() error { return keyring.Delete(keyringService, keyUser) }, 2*time.Second)
+	}
+	s.mu.Lock()
+	s.deviceToken, s.bffToken, s.connID, s.delegationURL, s.subject, s.loginName = "", "", "", "", "", ""
+	s.bffExp = time.Time{}
+	s.loginErr = nil
+	s.mu.Unlock()
+	return nil
 }
 
-// Do sends one request to BFF with session cookies and CSRF header on writes.
+// WithToken: 构造仅含本次请求受限令牌的会话副本，绝不写入进程级状态
 //
-// Do 向 BFF 发送一次请求，写操作自动附带 CSRF 头与组织范围头。
+// WithToken: build a request-scoped session clone carrying only the exchanged token
+func (s *Session) WithToken(token string) *Session {
+	clone := &Session{
+		BaseURL:    s.BaseURL,
+		StatePath:  s.StatePath,
+		httpClient: s.httpClient,
+		bffToken:   token,
+		bffExp:     time.Now().Add(5 * time.Minute),
+	}
+	return clone
+}
+
+// Do: 使用当前连接的 BFF 令牌执行管理或运维调用，并在本人审批后自动继续
+//
+// Do: call BFF with the current connection's token, auto-continuing after approval
 func (s *Session) Do(ctx context.Context, method, path string, query url.Values, body []byte, orgID string) (Result, error) {
-	return s.do(ctx, method, path, query, body, orgID, nil)
+	if err := s.Ensure(ctx); err != nil {
+		return Result{}, err
+	}
+	s.mu.Lock()
+	token := s.bffToken
+	s.mu.Unlock()
+	return s.DoWithToken(ctx, method, path, query, body, orgID, token)
 }
 
-func (s *Session) do(ctx context.Context, method, path string, query url.Values, body []byte, orgID string, extra http.Header) (Result, error) {
+// DoWithToken: 使用指定令牌执行请求，命中 202 待审批时轮询最终结果
+//
+// DoWithToken: perform a request with an explicit token, polling approvals on 202
+func (s *Session) DoWithToken(ctx context.Context, method, path string, query url.Values, body []byte, orgID, token string) (Result, error) {
 	u := s.BaseURL + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
@@ -373,55 +530,106 @@ func (s *Session) do(ctx context.Context, method, path string, query url.Values,
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if method != http.MethodGet && method != http.MethodHead {
-		s.mu.Lock()
-		csrf := s.csrf
-		s.mu.Unlock()
-		if csrf != "" {
-			req.Header.Set(csrfHeader, csrf)
-		}
-	}
 	if orgID != "" {
-		req.Header.Set(orgHeader, orgID)
+		req.Header.Set("X-Console-Org", orgID)
 	}
-	for k, vals := range extra {
-		for _, v := range vals {
-			req.Header.Add(k, v)
-		}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	if os.Getenv("HONLADER_MCP_DEBUG") != "" {
-		fmt.Fprintf(os.Stderr, "REQ %s %s host=%s cookies=%v org=%s csrf=%s\n",
-			method, u, req.Host, req.Cookies(), orgID, req.Header.Get(csrfHeader))
-	}
-	resp, err := s.client.Do(req)
+	resp, err := s.httpClient.Do(req)
 	if err != nil {
 		return Result{}, err
 	}
 	defer resp.Body.Close()
-	out, err := io.ReadAll(resp.Body)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Status: resp.StatusCode, Body: out}, nil
+	if resp.StatusCode != http.StatusAccepted {
+		return Result{Status: resp.StatusCode, Body: raw}, nil
+	}
+	var pending struct {
+		Status     string `json:"status"`
+		RequestID  string `json:"requestId"`
+		ConsoleURL string `json:"consoleUrl"`
+	}
+	if err := json.Unmarshal(raw, &pending); err != nil || pending.Status != "approval_required" || pending.RequestID == "" {
+		return Result{Status: resp.StatusCode, Body: raw}, nil
+	}
+	return s.waitApproval(ctx, pending.RequestID, pending.ConsoleURL, token)
 }
 
-// Logout destroys the MCP session and removes the saved state.
-//
-// Logout 销毁 MCP 会话并清除落盘状态。
-func (s *Session) Logout(ctx context.Context) error {
-	if err := s.Ensure(ctx); err == nil {
-		_, _ = s.Do(ctx, http.MethodPost, "/api/v1/auth/logout", nil, []byte("{}"), "")
+func (s *Session) waitApproval(ctx context.Context, requestID, consoleURL, token string) (Result, error) {
+	deadline := time.Now().Add(6 * time.Minute)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return Result{}, ctx.Err()
+		case <-time.After(time.Second):
+		}
+		resp, err := s.DoWithToken(ctx, http.MethodGet, "/api/v1/mcp/approvals/"+url.PathEscape(requestID), nil, nil, "", token)
+		if err != nil {
+			return Result{}, err
+		}
+		var out struct {
+			Status       string `json:"status"`
+			ResultStatus int    `json:"resultStatus"`
+			ResultBody   string `json:"resultBody"`
+		}
+		_ = json.Unmarshal(resp.Body, &out)
+		switch out.Status {
+		case "completed", "failed":
+			status := out.ResultStatus
+			if status == 0 {
+				status = http.StatusInternalServerError
+			}
+			return Result{Status: status, Body: []byte(out.ResultBody)}, nil
+		case "rejected", "expired":
+			return Result{Status: http.StatusForbidden, Body: []byte(fmt.Sprintf("approval %s for %s", out.Status, consoleURL))}, nil
+		}
+	}
+	return Result{Status: http.StatusGatewayTimeout, Body: []byte("approval pending: " + consoleURL)}, nil
+}
+
+func (s *Session) discover(ctx context.Context) (Discovery, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.BaseURL+"/api/v1/mcp/discovery", nil)
+	if err != nil {
+		return Discovery{}, err
+	}
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return Discovery{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return Discovery{}, fmt.Errorf("discovery HTTP %d", resp.StatusCode)
+	}
+	var d Discovery
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&d); err != nil || d.DeviceAuthorizationEndpoint == "" || d.LocalClientID == "" {
+		return Discovery{}, errors.New("invalid discovery document")
+	}
+	return d, nil
+}
+
+func (s *Session) saveCredential() error {
+	if !s.keyOK {
+		return errors.New("OS credential store unavailable")
 	}
 	s.mu.Lock()
-	s.auth = false
-	s.subject = ""
-	s.perms = nil
-	s.csrf = ""
-	s.loginID = ""
-	s.loginDone = nil
+	keyUser, deviceToken := s.keyUser, s.deviceToken
 	s.mu.Unlock()
-	if s.State != "" {
-		_ = os.Remove(s.State)
+	if keyUser == "" || deviceToken == "" {
+		return nil
 	}
-	return nil
+	return keyringCall(func() error { return keyring.Set(keyringService, keyUser, deviceToken) }, 2*time.Second)
+}
+
+func keyUser(baseURL, clientID, sub, connID string) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{baseURL, clientID, sub, connID}, "|")))
+	return hex.EncodeToString(sum[:16])
+}
+
+func mustJSON(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
 }
