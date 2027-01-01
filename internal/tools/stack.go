@@ -43,7 +43,7 @@ func RegisterStack(s *mcp.Server, sess *session.Session) {
 	register("stack_status", "Show target HonLader stack health and readiness.", objectSchema(nil, nil))
 	register("stack_logs", "Read redacted logs of a registered service on the target instance (lines capped at 500).",
 		objectSchema(map[string]any{
-			"service": map[string]any{"type": "string", "enum": []string{"postgres", "redis", "zitadel", "login", "console-bff", "mcp", "proxy"}, "description": "service name"},
+			"service": map[string]any{"type": "string", "enum": []string{"postgres", "redis", "zitadel", "login", "console-bff", "mcp", "proxy", "web"}, "description": "service name"},
 			"lines":   map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "description": "number of tail lines"},
 		}, nil))
 	register("stack_restart", "Restart all local services of the target HonLader instance and wait for readiness.", objectSchema(nil, nil))
