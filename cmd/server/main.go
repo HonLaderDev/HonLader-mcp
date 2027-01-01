@@ -60,8 +60,8 @@ func runStdio(sess *session.Session) {
 
 func runRemoteHTTP(sess *session.Session) {
 	publicURL := strings.TrimRight(os.Getenv("HONLADER_MCP_PUBLIC_URL"), "/")
-	if publicURL == "" || !strings.HasPrefix(publicURL, "https://") {
-		log.Fatal("HONLADER_MCP_MODE=http requires an https HONLADER_MCP_PUBLIC_URL")
+	if publicURL == "" {
+		log.Fatal("HONLADER_MCP_MODE=http requires HONLADER_MCP_PUBLIC_URL")
 	}
 	allowed := map[string]bool{}
 	for _, o := range strings.Split(os.Getenv("HONLADER_MCP_ALLOWED_ORIGINS"), ",") {
