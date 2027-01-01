@@ -1,0 +1,1554 @@
+[
+  {
+    "id": "addOrganizationMember",
+    "method": "POST",
+    "path": "/organizations/me/members",
+    "summary": "添加组织成员 / add organization member",
+    "tag": "Console",
+    "body": {
+      "description": "成员角色 / Member roles",
+      "properties": {
+        "roles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "userId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId",
+        "roles"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "addProjectMember",
+    "method": "POST",
+    "path": "/projects/{projectId}/members",
+    "summary": "添加项目成员 / add project member",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "body": {
+      "description": "成员角色 / Member roles",
+      "properties": {
+        "roles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "userId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId",
+        "roles"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "addProjectRole",
+    "method": "POST",
+    "path": "/projects/{projectId}/roles",
+    "summary": "新建项目角色 / add project role",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "body": {
+      "description": "项目角色 / Project role",
+      "properties": {
+        "displayName": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "roleKey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "roleKey",
+        "displayName",
+        "group"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "createOidc",
+    "method": "POST",
+    "path": "/projects/{projectId}/applications",
+    "summary": "新建 OIDC 应用 / create oidc",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "project ID"
+      },
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "body": {
+      "description": "创建 OIDC 应用 / Create OIDC application",
+      "properties": {
+        "config": {
+          "description": "OIDC 回调与开发模式 / OIDC callbacks and development mode",
+          "properties": {
+            "devMode": {
+              "type": "boolean"
+            },
+            "postLogoutRedirectUris": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "redirectUris": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "redirectUris",
+            "postLogoutRedirectUris",
+            "devMode"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "publicClient": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "publicClient",
+        "config"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "createOrganization",
+    "method": "POST",
+    "path": "/organizations",
+    "summary": "创建组织 / create organization",
+    "tag": "Console",
+    "body": {
+      "description": "资源名称 / Resource name",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "createProject",
+    "method": "POST",
+    "path": "/projects",
+    "summary": "新建项目 / create project",
+    "tag": "Console",
+    "body": {
+      "description": "项目与角色检查 / Project and role checks",
+      "properties": {
+        "hasProjectCheck": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "projectRoleAssertion": {
+          "type": "boolean"
+        },
+        "projectRoleCheck": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "projectRoleAssertion",
+        "projectRoleCheck",
+        "hasProjectCheck"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "createTarget",
+    "method": "POST",
+    "path": "/actions/targets",
+    "summary": "创建目标 / create target",
+    "tag": "Console",
+    "body": {
+      "description": "目标配置 / Target configuration",
+      "properties": {
+        "endpoint": {
+          "type": "string"
+        },
+        "interruptOnError": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "payloadType": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "endpoint",
+        "mode",
+        "timeout",
+        "payloadType",
+        "interruptOnError"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "createUser",
+    "method": "POST",
+    "path": "/users",
+    "summary": "create a human user",
+    "tag": "Users",
+    "body": {
+      "properties": {
+        "displayName": {
+          "description": "display name",
+          "type": "string"
+        },
+        "email": {
+          "description": "email address",
+          "format": "email",
+          "type": "string"
+        },
+        "firstName": {
+          "description": "given name",
+          "type": "string"
+        },
+        "lastName": {
+          "description": "family name",
+          "type": "string"
+        },
+        "password": {
+          "description": "initial password; when empty ZITADEL sends an activation email",
+          "minLength": 8,
+          "type": "string"
+        },
+        "username": {
+          "description": "login name (unique within the instance)",
+          "minLength": 2,
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "email"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "deactivateUser",
+    "method": "POST",
+    "path": "/users/{userId}/deactivate",
+    "summary": "deactivate a user",
+    "tag": "Users",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "ZITADEL user ID"
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "deleteApplication",
+    "method": "DELETE",
+    "path": "/projects/{projectId}/applications/{appId}",
+    "summary": "删除应用 / delete application",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "appId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "deleteProject",
+    "method": "DELETE",
+    "path": "/projects/{projectId}",
+    "summary": "删除项目 / delete project",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "deleteTarget",
+    "method": "DELETE",
+    "path": "/actions/targets/{targetId}",
+    "summary": "删除目标 / delete target",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "targetId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "deleteUser",
+    "method": "DELETE",
+    "path": "/users/{userId}",
+    "summary": "delete a user",
+    "tag": "Users",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "ZITADEL user ID"
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "getAuthState",
+    "method": "GET",
+    "path": "/auth/state",
+    "summary": "get current session state and CSRF token",
+    "tag": "Auth",
+    "highRisk": false
+  },
+  {
+    "id": "getHealth",
+    "method": "GET",
+    "path": "/health",
+    "summary": "health check",
+    "tag": "System",
+    "highRisk": false
+  },
+  {
+    "id": "getInstanceSettings",
+    "method": "GET",
+    "path": "/instance/settings",
+    "summary": "get instance settings summary",
+    "tag": "Instance",
+    "highRisk": false
+  },
+  {
+    "id": "getLoginRules",
+    "method": "GET",
+    "path": "/instance/policies/login",
+    "summary": "读取登录策略 / get login rules",
+    "tag": "Console",
+    "highRisk": false
+  },
+  {
+    "id": "getOidc",
+    "method": "GET",
+    "path": "/projects/{projectId}/applications/{appId}/oidc",
+    "summary": "读取 OIDC 配置 / get oidc",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "appId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "getOrg",
+    "method": "GET",
+    "path": "/organizations/me",
+    "summary": "get current organization",
+    "tag": "Organizations",
+    "highRisk": false
+  },
+  {
+    "id": "getOverview",
+    "method": "GET",
+    "path": "/overview",
+    "summary": "Console overview statistics",
+    "tag": "Overview",
+    "highRisk": false
+  },
+  {
+    "id": "getPasswordRules",
+    "method": "GET",
+    "path": "/instance/policies/password",
+    "summary": "读取密码复杂度策略 / get password rules",
+    "tag": "Console",
+    "highRisk": false
+  },
+  {
+    "id": "getUser",
+    "method": "GET",
+    "path": "/users/{userId}",
+    "summary": "get user details",
+    "tag": "Users",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "ZITADEL user ID"
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listActionExecutions",
+    "method": "GET",
+    "path": "/actions/executions",
+    "summary": "list Actions V2 executions",
+    "tag": "Actions",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": "offset"
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listActionTargets",
+    "method": "GET",
+    "path": "/actions/targets",
+    "summary": "list Actions V2 targets",
+    "tag": "Actions",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": "offset"
+      },
+      {
+        "name": "query",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "filter by target name or endpoint"
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listApplications",
+    "method": "GET",
+    "path": "/projects/{projectId}/applications",
+    "summary": "list project applications",
+    "tag": "Applications",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "project ID"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": "offset"
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listAuditLogs",
+    "method": "GET",
+    "path": "/audit/logs",
+    "summary": "list administrative audit entries",
+    "tag": "Audit",
+    "params": [
+      {
+        "name": "query",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "管理员、操作、资源或请求 ID / Actor, action, resource or request ID"
+      },
+      {
+        "name": "result",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "结果 / Result"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": "offset"
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listOrganizationMembers",
+    "method": "GET",
+    "path": "/organizations/me/members",
+    "summary": "list current organization administrators",
+    "tag": "Organizations",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": "offset"
+      },
+      {
+        "name": "query",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "filter by login name, email or display name"
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listOrganizations",
+    "method": "GET",
+    "path": "/organizations",
+    "summary": "查询组织 / list organizations",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "",
+        "in": "",
+        "required": false,
+        "schema": null
+      },
+      {
+        "name": "",
+        "in": "",
+        "required": false,
+        "schema": null
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listProjectMembers",
+    "method": "GET",
+    "path": "/projects/{projectId}/members",
+    "summary": "项目管理员 / list project members",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "",
+        "in": "",
+        "required": false,
+        "schema": null
+      },
+      {
+        "name": "",
+        "in": "",
+        "required": false,
+        "schema": null
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listProjectRoles",
+    "method": "GET",
+    "path": "/projects/{projectId}/roles",
+    "summary": "项目角色 / list project roles",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "",
+        "in": "",
+        "required": false,
+        "schema": null
+      },
+      {
+        "name": "",
+        "in": "",
+        "required": false,
+        "schema": null
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listProjects",
+    "method": "GET",
+    "path": "/projects",
+    "summary": "list projects owned by the current organization",
+    "tag": "Projects",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": "offset"
+      },
+      {
+        "name": "query",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "filter by project name"
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listUsers",
+    "method": "GET",
+    "path": "/users",
+    "summary": "list ZITADEL users (M1 authorization \u0026 audit baseline)",
+    "tag": "Users",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": "offset"
+      },
+      {
+        "name": "query",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "fuzzy match on username or email"
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "lockUser",
+    "method": "POST",
+    "path": "/users/{userId}/lock",
+    "summary": "lock a user",
+    "tag": "Users",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "ZITADEL user ID"
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "reactivateUser",
+    "method": "POST",
+    "path": "/users/{userId}/reactivate",
+    "summary": "reactivate a user",
+    "tag": "Users",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "ZITADEL user ID"
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "removeOrganizationMember",
+    "method": "DELETE",
+    "path": "/organizations/me/members/{userId}",
+    "summary": "移除组织成员 / remove organization member",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "removeProjectMember",
+    "method": "DELETE",
+    "path": "/projects/{projectId}/members/{userId}",
+    "summary": "移除项目成员 / remove project member",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "removeProjectRole",
+    "method": "DELETE",
+    "path": "/projects/{projectId}/roles/{roleKey}",
+    "summary": "删除项目角色 / remove project role",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "roleKey",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "renameApplication",
+    "method": "PUT",
+    "path": "/projects/{projectId}/applications/{appId}",
+    "summary": "重命名应用 / rename application",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "appId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "body": {
+      "description": "资源名称 / Resource name",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "renameOrganization",
+    "method": "PUT",
+    "path": "/organizations/me",
+    "summary": "修改组织 / rename organization",
+    "tag": "Console",
+    "body": {
+      "description": "资源名称 / Resource name",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "rotateOidc",
+    "method": "POST",
+    "path": "/projects/{projectId}/applications/{appId}/rotate",
+    "summary": "轮换应用密钥 / rotate oidc",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "appId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "setBinding",
+    "method": "PUT",
+    "path": "/actions/executions",
+    "summary": "设置执行流 / set binding",
+    "tag": "Console",
+    "body": {
+      "description": "按顺序执行的目标，空列表解绑 / Ordered targets, empty unbinds",
+      "properties": {
+        "conditionType": {
+          "type": "string"
+        },
+        "selector": {
+          "type": "string"
+        },
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "conditionType",
+        "selector",
+        "value",
+        "targets"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "setUserPassword",
+    "method": "POST",
+    "path": "/users/{userId}/password",
+    "summary": "reset a user password",
+    "tag": "Users",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "ZITADEL user ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "password": {
+          "description": "new password (at least 8 characters)",
+          "minLength": 8,
+          "type": "string"
+        }
+      },
+      "required": [
+        "password"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "unlockUser",
+    "method": "POST",
+    "path": "/users/{userId}/unlock",
+    "summary": "unlock a user",
+    "tag": "Users",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "ZITADEL user ID"
+      }
+    ],
+    "highRisk": true
+  },
+  {
+    "id": "updateLoginRules",
+    "method": "PUT",
+    "path": "/instance/policies/login",
+    "summary": "修改登录策略 / update login rules",
+    "tag": "Console",
+    "body": {
+      "description": "登录策略 / Login policy",
+      "properties": {
+        "allowExternalIdp": {
+          "type": "boolean"
+        },
+        "allowRegister": {
+          "type": "boolean"
+        },
+        "allowUsernamePassword": {
+          "type": "boolean"
+        },
+        "forceMfa": {
+          "type": "boolean"
+        },
+        "hidePasswordReset": {
+          "type": "boolean"
+        },
+        "ignoreUnknownUsernames": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "allowUsernamePassword",
+        "allowRegister",
+        "allowExternalIdp",
+        "forceMfa",
+        "hidePasswordReset",
+        "ignoreUnknownUsernames"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "updateOidc",
+    "method": "PUT",
+    "path": "/projects/{projectId}/applications/{appId}/oidc",
+    "summary": "更新 OIDC 配置 / update oidc",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "appId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "body": {
+      "description": "OIDC 回调与开发模式 / OIDC callbacks and development mode",
+      "properties": {
+        "devMode": {
+          "type": "boolean"
+        },
+        "postLogoutRedirectUris": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "redirectUris": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "redirectUris",
+        "postLogoutRedirectUris",
+        "devMode"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "updateOrganizationMember",
+    "method": "PUT",
+    "path": "/organizations/me/members/{userId}",
+    "summary": "更新组织成员 / update organization member",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "body": {
+      "description": "成员角色 / Member roles",
+      "properties": {
+        "roles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "userId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId",
+        "roles"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "updatePasswordRules",
+    "method": "PUT",
+    "path": "/instance/policies/password",
+    "summary": "修改密码复杂度策略 / update password rules",
+    "tag": "Console",
+    "body": {
+      "description": "密码复杂度 / Password complexity",
+      "properties": {
+        "hasLowercase": {
+          "type": "boolean"
+        },
+        "hasNumber": {
+          "type": "boolean"
+        },
+        "hasSymbol": {
+          "type": "boolean"
+        },
+        "hasUppercase": {
+          "type": "boolean"
+        },
+        "minLength": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "minLength",
+        "hasUppercase",
+        "hasLowercase",
+        "hasNumber",
+        "hasSymbol"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "updateProject",
+    "method": "PUT",
+    "path": "/projects/{projectId}",
+    "summary": "修改项目 / update project",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "body": {
+      "description": "项目与角色检查 / Project and role checks",
+      "properties": {
+        "hasProjectCheck": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "projectRoleAssertion": {
+          "type": "boolean"
+        },
+        "projectRoleCheck": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "projectRoleAssertion",
+        "projectRoleCheck",
+        "hasProjectCheck"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "updateProjectMember",
+    "method": "PUT",
+    "path": "/projects/{projectId}/members/{userId}",
+    "summary": "更新项目成员 / update project member",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "body": {
+      "description": "成员角色 / Member roles",
+      "properties": {
+        "roles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "userId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId",
+        "roles"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "updateProjectRole",
+    "method": "PUT",
+    "path": "/projects/{projectId}/roles/{roleKey}",
+    "summary": "修改项目角色 / update project role",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "projectId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      {
+        "name": "roleKey",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "body": {
+      "description": "项目角色 / Project role",
+      "properties": {
+        "displayName": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        },
+        "roleKey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "roleKey",
+        "displayName",
+        "group"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "updateTarget",
+    "method": "PUT",
+    "path": "/actions/targets/{targetId}",
+    "summary": "更新目标 / update target",
+    "tag": "Console",
+    "params": [
+      {
+        "name": "targetId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "body": {
+      "description": "目标配置 / Target configuration",
+      "properties": {
+        "endpoint": {
+          "type": "string"
+        },
+        "interruptOnError": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "payloadType": {
+          "type": "string"
+        },
+        "timeout": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "endpoint",
+        "mode",
+        "timeout",
+        "payloadType",
+        "interruptOnError"
+      ],
+      "type": "object"
+    },
+    "highRisk": true
+  },
+  {
+    "id": "updateUser",
+    "method": "PATCH",
+    "path": "/users/{userId}",
+    "summary": "update user profile",
+    "tag": "Users",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "ZITADEL user ID"
+      }
+    ],
+    "body": {
+      "properties": {
+        "displayName": {
+          "description": "display name",
+          "type": "string"
+        },
+        "email": {
+          "description": "email address",
+          "format": "email",
+          "type": "string"
+        },
+        "firstName": {
+          "description": "given name",
+          "type": "string"
+        },
+        "lastName": {
+          "description": "family name",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "highRisk": true
+  }
+]
