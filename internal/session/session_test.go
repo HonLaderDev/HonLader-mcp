@@ -14,7 +14,7 @@ import (
 func TestDeviceAuthorizationDelegationAndApproval(t *testing.T) {
 	var polls atomic.Int32
 	var delegated atomic.Bool
-	var decided atomic.Bool
+	var approved atomic.Bool
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -58,16 +58,19 @@ func TestDeviceAuthorizationDelegationAndApproval(t *testing.T) {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			w.WriteHeader(http.StatusAccepted)
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"status": "approval_required", "requestId": "req-1", "consoleUrl": srv.URL + "/approvals/req-1",
-			})
-		case r.URL.Path == "/api/v1/mcp/approvals/req-1":
-			if !decided.Load() {
-				_ = json.NewEncoder(w).Encode(map[string]any{"status": "pending"})
+			if approved.Load() {
+				if r.Header.Get("X-HonLader-Approval-Id") != "req-1" || r.Header.Get("X-HonLader-Request-Digest") == "" {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(`{"id":"u1"}`))
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "resultStatus": 201, "resultBody": `{"id":"u1"}`})
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "approval_required", "requestId": "req-1", "consoleUrl": srv.URL + "/approvals/req-1",
+				"message": "please approve and retry with requestId",
+			})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -101,13 +104,14 @@ func TestDeviceAuthorizationDelegationAndApproval(t *testing.T) {
 	delegated.Store(true)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	go func() {
-		time.Sleep(3 * time.Second)
-		decided.Store(true)
-	}()
-	res, err := s.Do(ctx, http.MethodPost, "/api/v1/users", nil, []byte(`{}`), "")
-	if err != nil || res.Status != 201 || string(res.Body) != `{"id":"u1"}` {
-		t.Fatalf("Do = %+v, %v", res, err)
+	res, err := s.DoTool(ctx, http.MethodPost, "/api/v1/users", nil, []byte(`{}`), "", "", "createUser")
+	if err != nil || res.Status != http.StatusOK || !strings.Contains(string(res.Body), `"requestId":"req-1"`) {
+		t.Fatalf("Ask response = %+v, %v", res, err)
+	}
+	approved.Store(true)
+	res, err = s.DoTool(ctx, http.MethodPost, "/api/v1/users", nil, []byte(`{}`), "", "req-1", "createUser")
+	if err != nil || res.Status != http.StatusCreated || string(res.Body) != `{"id":"u1"}` {
+		t.Fatalf("continuation = %+v, %v", res, err)
 	}
 	if err := s.Logout(ctx); err != nil || s.State().Authenticated {
 		t.Fatalf("Logout = %v, state=%+v", err, s.State())

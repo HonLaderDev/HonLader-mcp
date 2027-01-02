@@ -511,9 +511,59 @@ func (s *Session) Do(ctx context.Context, method, path string, query url.Values,
 	return s.DoWithToken(ctx, method, path, query, body, orgID, token)
 }
 
-// DoWithToken: 使用指定令牌执行请求，命中 202 待审批时轮询最终结果
+// DoTool: 执行 MCP 工具调用，携带可选审批 ID 与规范化请求摘要。
+// 命中 Ask 策略时 BFF 直接返回 200 approval_required，客户端立即把链接和 requestId 交给 AI，不再轮询。
 //
-// DoWithToken: perform a request with an explicit token, polling approvals on 202
+// DoTool: call an MCP tool with an optional approval ID and canonical request digest.
+// Under Ask policy the BFF returns HTTP 200 approval_required immediately; never poll.
+func (s *Session) DoTool(ctx context.Context, method, path string, query url.Values, body []byte, orgID, approvalID, opID string) (Result, error) {
+	if err := s.Ensure(ctx); err != nil {
+		return Result{}, err
+	}
+	s.mu.Lock()
+	token := s.bffToken
+	s.mu.Unlock()
+	u := s.BaseURL + path
+	if len(query) > 0 {
+		u += "?" + query.Encode()
+	}
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, reader)
+	if err != nil {
+		return Result{}, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if orgID != "" {
+		req.Header.Set("X-Console-Org", orgID)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if approvalID != "" {
+		req.Header.Set("X-HonLader-Approval-Id", approvalID)
+		sum := sha256.Sum256([]byte(strings.Join([]string{method, path, query.Encode(), string(body), orgID, opID}, "\n")))
+		req.Header.Set("X-HonLader-Request-Digest", hex.EncodeToString(sum[:]))
+	}
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return Result{}, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Status: resp.StatusCode, Body: raw}, nil
+}
+
+// DoWithToken: 使用指定令牌执行请求，命中审批待办直接返回结果，不做轮询
+//
+// DoWithToken: perform a request with an explicit token, returning approval responses directly
 func (s *Session) DoWithToken(ctx context.Context, method, path string, query url.Values, body []byte, orgID, token string) (Result, error) {
 	u := s.BaseURL + path
 	if len(query) > 0 {
@@ -545,50 +595,7 @@ func (s *Session) DoWithToken(ctx context.Context, method, path string, query ur
 	if err != nil {
 		return Result{}, err
 	}
-	if resp.StatusCode != http.StatusAccepted {
-		return Result{Status: resp.StatusCode, Body: raw}, nil
-	}
-	var pending struct {
-		Status     string `json:"status"`
-		RequestID  string `json:"requestId"`
-		ConsoleURL string `json:"consoleUrl"`
-	}
-	if err := json.Unmarshal(raw, &pending); err != nil || pending.Status != "approval_required" || pending.RequestID == "" {
-		return Result{Status: resp.StatusCode, Body: raw}, nil
-	}
-	return s.waitApproval(ctx, pending.RequestID, pending.ConsoleURL, token)
-}
-
-func (s *Session) waitApproval(ctx context.Context, requestID, consoleURL, token string) (Result, error) {
-	deadline := time.Now().Add(6 * time.Minute)
-	for time.Now().Before(deadline) {
-		select {
-		case <-ctx.Done():
-			return Result{}, ctx.Err()
-		case <-time.After(time.Second):
-		}
-		resp, err := s.DoWithToken(ctx, http.MethodGet, "/api/v1/mcp/approvals/"+url.PathEscape(requestID), nil, nil, "", token)
-		if err != nil {
-			return Result{}, err
-		}
-		var out struct {
-			Status       string `json:"status"`
-			ResultStatus int    `json:"resultStatus"`
-			ResultBody   string `json:"resultBody"`
-		}
-		_ = json.Unmarshal(resp.Body, &out)
-		switch out.Status {
-		case "completed", "failed":
-			status := out.ResultStatus
-			if status == 0 {
-				status = http.StatusInternalServerError
-			}
-			return Result{Status: status, Body: []byte(out.ResultBody)}, nil
-		case "rejected", "expired":
-			return Result{Status: http.StatusForbidden, Body: []byte(fmt.Sprintf("approval %s for %s", out.Status, consoleURL))}, nil
-		}
-	}
-	return Result{Status: http.StatusGatewayTimeout, Body: []byte("approval pending: " + consoleURL)}, nil
+	return Result{Status: resp.StatusCode, Body: raw}, nil
 }
 
 func (s *Session) discover(ctx context.Context) (Discovery, error) {

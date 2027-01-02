@@ -4,8 +4,8 @@
 
 - **本人授权**：本地 stdio 使用 RFC 8628 设备授权；远程 HTTP 使用 OAuth 授权码 + PKCE。用户首次在浏览器登录并确认用户委托后，AI 才能调用工具。
 - **不绕过权限模型**：所有调用经 `HonLader-console-bff` 的 MCP 专用入口，按本人 Console 权限、逐项策略与审批决策执行并写入审计；MCP 进程不持有管理员 PAT。
-- **高风险操作需本人审批**：默认 `ask` 的操作会返回 `202 approval_required`，用户在 Console「我的 MCP → 待我审批」批准后，原请求自动继续执行。
-- **工具由 OpenAPI 生成**：52 个 Console 读写工具由 `HonLader-console-bff/openapi/openapi.bundle.yaml` 生成，另有 3 个登录工具与 4 个受控运维工具。
+- **高风险操作需本人审批（不阻塞）**：默认 `ask` 的操作立即返回 `HTTP 200` 与 `status: approval_required`、`requestId`、`consoleUrl` 和引导信息；MCP 客户端不轮询。用户打开 `consoleUrl` 批准后，AI 用完全相同的参数并把 `requestId` 作为 `approvalId` 重新发起，才会执行一次；未带 `approvalId`、参数变化或审批过期时都需要重新批准。
+- **工具由 OpenAPI 生成**：53 个 Console 读写工具由 `HonLader-console-bff/openapi/openapi.bundle.yaml` 生成，另有 3 个登录工具与 4 个受控运维工具；包含 `console_listEvents`（查询实例全量事件与原始 payload，按 `Ask` 策略授权）。
 
 ## 本地接入（stdio）
 
@@ -59,7 +59,24 @@ HONLADER_ISSUER=http://localhost:8080 \
 
 - **认证**：`honlader_login`、`honlader_auth_state`、`honlader_logout`
 - **受控运维**：`stack_status`、`stack_logs`、`stack_restart`、`stack_stop`（全部经目标实例受控组件执行）
-- **Console 管理（52 个）**：`console_<operationId>`，覆盖用户、组织与成员、项目与角色、OIDC 应用、实例策略、Actions V2、审计日志与概览。
+- **Console 管理（53 个）**：`console_<operationId>`，覆盖用户、组织与成员、项目与角色、OIDC 应用、实例策略、Actions V2、审计日志、实例原始事件与概览。
+
+### Ask 策略的续传契约
+
+所有工具 schema 都包含可选 `approvalId`。首次调用 `Ask` 工具时返回 `HTTP 200`：
+
+```json
+{
+  "status": "approval_required",
+  "requestId": "<唯一批准 ID>",
+  "consoleUrl": "http://localhost:8080/ui/console/mcp/approvals/<唯一批准 ID>",
+  "expiresAt": "...",
+  "opId": "listEvents",
+  "message": "此操作需要本人批准。请告知用户打开 consoleUrl 完成授权；批准后用返回的 requestId 作为 approvalId 重新发起同一请求。未带 approvalId 或参数变更时需要重新批准。"
+}
+```
+
+AI 应把 `consoleUrl` 与 `requestId` 告知用户；用户批准后，以完全相同的参数加上 `approvalId: "<requestId>"` 重发。BFF 会校验请求摘要、连接、用户、操作与有效期，通过后原子性消费该批准并执行一次；重放或参数不一致都不会执行。
 
 ## 开发与依赖
 

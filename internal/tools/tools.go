@@ -112,6 +112,10 @@ func buildSchema(o Op) map[string]any {
 		"type":        "string",
 		"description": "Optional numeric HonLader organization ID sent as X-Console-Org; required for org-scoped grants.",
 	}
+	props["approvalId"] = map[string]any{
+		"type":        "string",
+		"description": "For Ask-policy operations: pass the requestId from a previous approval_required response after the user has approved it at consoleUrl. Request parameters must be identical; otherwise a new approval is required.",
+	}
 	out := map[string]any{"type": "object", "properties": props}
 	if len(required) > 0 {
 		out["required"] = required
@@ -157,12 +161,13 @@ func call(ctx context.Context, sess *session.Session, o Op, args map[string]any)
 		}
 	}
 	orgID, _ := args["orgId"].(string)
+	approvalID, _ := args["approvalId"].(string)
 
 	var payload []byte
 	if o.Body != nil {
 		payload, _ = json.Marshal(body)
 	}
-	resp, err := sess.Do(ctx, o.Method, path, query, payload, orgID)
+	resp, err := sess.DoTool(ctx, o.Method, path, query, payload, orgID, approvalID, o.ID)
 	if err != nil {
 		return text("request failed: " + err.Error()), nil, nil
 	}

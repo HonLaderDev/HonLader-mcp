@@ -289,7 +289,7 @@
           "type": "string"
         },
         "password": {
-          "description": "initial password; when empty HonLader sends an activation email",
+          "description": "initial password; when empty ZITADEL sends an activation email",
           "minLength": 8,
           "type": "string"
         },
@@ -672,6 +672,100 @@
           "type": "integer"
         },
         "description": "offset"
+      }
+    ],
+    "highRisk": false
+  },
+  {
+    "id": "listEvents",
+    "method": "GET",
+    "path": "/events",
+    "summary": "list all instance events",
+    "tag": "Audit",
+    "params": [
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
+      },
+      {
+        "name": "sequence",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "event sequence cursor"
+      },
+      {
+        "name": "asc",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "boolean"
+        },
+        "description": "ascending order"
+      },
+      {
+        "name": "from",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "start timestamp RFC3339"
+      },
+      {
+        "name": "eventTypes",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "comma-separated event types"
+      },
+      {
+        "name": "aggregateTypes",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "comma-separated aggregate types"
+      },
+      {
+        "name": "aggregateId",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "aggregate ID"
+      },
+      {
+        "name": "editorUserId",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "editor user ID"
+      },
+      {
+        "name": "resourceOwner",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "owning organization"
       }
     ],
     "highRisk": false

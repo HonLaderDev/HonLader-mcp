@@ -29,7 +29,8 @@ func RegisterStack(s *mcp.Server, sess *session.Session) {
 					payload["lines"] = v
 				}
 			}
-			resp, err := sess.Do(ctx, "POST", "/api/v1/mcp/ops", url.Values{}, mustJSON(payload), "")
+			approvalID, _ := args["approvalId"].(string)
+			resp, err := sess.DoTool(ctx, "POST", "/api/v1/mcp/ops", url.Values{}, mustJSON(payload), "", approvalID, name)
 			if err != nil {
 				return text("request failed: " + err.Error()), nil, nil
 			}
@@ -53,6 +54,10 @@ func RegisterStack(s *mcp.Server, sess *session.Session) {
 func objectSchema(props, required map[string]any) map[string]any {
 	if props == nil {
 		props = map[string]any{}
+	}
+	props["approvalId"] = map[string]any{
+		"type":        "string",
+		"description": "Pass the requestId from a previous approval_required response after the user has approved it at consoleUrl.",
 	}
 	out := map[string]any{"type": "object", "properties": props}
 	if len(required) > 0 {
