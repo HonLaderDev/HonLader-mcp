@@ -54,6 +54,7 @@ func main() {
 	}
 	components := asMap(doc["components"])
 	schemas := asMap(components["schemas"])
+	parameters := asMap(components["parameters"])
 
 	paths := asMap(doc["paths"])
 	keys := make([]string, 0, len(paths))
@@ -65,7 +66,7 @@ func main() {
 	var ops []Op
 	for _, p := range keys {
 		item := asMap(paths[p])
-		common := paramsOf(item["parameters"])
+		common := paramsOf(item["parameters"], parameters)
 		for _, method := range []string{"get", "post", "put", "patch", "delete"} {
 			opMap, ok := item[method].(map[string]any)
 			if !ok {
@@ -79,7 +80,7 @@ func main() {
 				continue
 			}
 			all := append([]Param{}, common...)
-			all = append(all, paramsOf(opMap["parameters"])...)
+			all = append(all, paramsOf(opMap["parameters"], parameters)...)
 			desc := strings.TrimSpace(str(opMap["description"]))
 			op := Op{
 				ID:       id,
@@ -164,7 +165,7 @@ func resolve(node map[string]any, schemas map[string]any, depth int) map[string]
 	return out
 }
 
-func paramsOf(raw any) []Param {
+func paramsOf(raw any, components map[string]any) []Param {
 	arr, ok := raw.([]any)
 	if !ok {
 		return nil
@@ -172,7 +173,17 @@ func paramsOf(raw any) []Param {
 	var out []Param
 	for _, item := range arr {
 		m := asMap(item)
-		if str(m["in"]) == "header" {
+		if ref := str(m["$ref"]); ref != "" {
+			name := strings.TrimPrefix(ref, "#/components/parameters/")
+			merged := asMap(components[name])
+			for k, v := range m {
+				if k != "$ref" {
+					merged[k] = v
+				}
+			}
+			m = merged
+		}
+		if str(m["in"]) == "header" || str(m["name"]) == "" {
 			continue
 		}
 		out = append(out, Param{

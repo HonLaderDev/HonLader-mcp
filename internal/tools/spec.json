@@ -509,6 +509,25 @@
     "highRisk": false
   },
   {
+    "id": "getUserAvatar",
+    "method": "GET",
+    "path": "/users/{userId}/avatar",
+    "summary": "get user avatar",
+    "tag": "Users",
+    "params": [
+      {
+        "name": "userId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "HonLader user ID"
+      }
+    ],
+    "highRisk": false
+  },
+  {
     "id": "listActionExecutions",
     "method": "GET",
     "path": "/actions/executions",
@@ -723,6 +742,15 @@
         "description": "start timestamp RFC3339"
       },
       {
+        "name": "to",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "end timestamp RFC3339"
+      },
+      {
         "name": "eventTypes",
         "in": "query",
         "required": false,
@@ -820,16 +848,27 @@
     "tag": "Console",
     "params": [
       {
-        "name": "",
-        "in": "",
+        "name": "limit",
+        "in": "query",
         "required": false,
-        "schema": null
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
       },
       {
-        "name": "",
-        "in": "",
+        "name": "offset",
+        "in": "query",
         "required": false,
-        "schema": null
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": "offset"
       }
     ],
     "highRisk": false
@@ -850,16 +889,27 @@
         }
       },
       {
-        "name": "",
-        "in": "",
+        "name": "limit",
+        "in": "query",
         "required": false,
-        "schema": null
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
       },
       {
-        "name": "",
-        "in": "",
+        "name": "offset",
+        "in": "query",
         "required": false,
-        "schema": null
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": "offset"
       }
     ],
     "highRisk": false
@@ -880,16 +930,27 @@
         }
       },
       {
-        "name": "",
-        "in": "",
+        "name": "limit",
+        "in": "query",
         "required": false,
-        "schema": null
+        "schema": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "description": "page size"
       },
       {
-        "name": "",
-        "in": "",
+        "name": "offset",
+        "in": "query",
         "required": false,
-        "schema": null
+        "schema": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": "offset"
       }
     ],
     "highRisk": false
