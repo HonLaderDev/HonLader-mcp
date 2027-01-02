@@ -6,7 +6,7 @@
 - **不绕过权限模型**：所有调用经 `HonLader-console-bff` 的 MCP 专用入口，按本人 Console 权限、逐项策略与审批决策执行并写入审计；MCP 进程不持有管理员 PAT。
 - **高风险操作需本人审批（不阻塞）**：默认 `ask` 的操作立即返回 `HTTP 200` 与 `status: approval_required`、`requestId`、`consoleUrl` 和引导信息；MCP 客户端不轮询。用户打开 `consoleUrl` 批准后，AI 用完全相同的参数并把 `requestId` 作为 `approvalId` 重新发起，才会执行一次；未带 `approvalId`、参数变化或审批过期时都需要重新批准。
 - **工具由 OpenAPI 生成**：54 个 Console 读写工具由 `HonLader-console-bff/openapi/openapi.bundle.yaml` 生成，另有 3 个登录工具与 4 个受控运维工具；包含 `console_listEvents`（按 `from`/`to`、事件类型等查询实例全量事件与原始 payload）与 `console_getUserAvatar`（返回限时下载链接，不返回 Base64）。
-- **大结果自动转下载链接**：任意 GET 工具响应超过 16 KiB 时，BFF 自动将完整结果存为本人专属的 10 分钟临时下载，只给 AI 返回 `status: download_ready`、`downloadUrl`、`expiresAt`、`bytes`、`rowCount` 与 3 条预览，避免大量用户/事件耗尽上下文；超过 32 MiB 返回 `DOWNLOAD_TOO_LARGE` 提示缩小范围。
+- **大结果自动转下载链接**：任意 GET 工具响应超过 16 KiB 时，BFF 自动将完整结果存为本人专属的 10 分钟临时下载，只给 AI 返回 `status: download_ready`、`downloadUrl`、`downloadToken`、`expiresAt`、`bytes`、`rowCount` 与 3 条预览，避免大量用户/事件耗尽上下文；超过 32 MiB 返回 `DOWNLOAD_TOO_LARGE` 提示缩小范围。AI 也可显式传入 `download: "always"`（总是转存后用脚本解析）或 `download: "never"`（仅内联，上限 256 KiB）；`console_listUsers` 另支持 `fields` 按需投影（如 `id,creationDate,displayName,email`），无需逐条 `getUser`。
 
 ## 本地接入（stdio）
 
@@ -78,6 +78,16 @@ HONLADER_ISSUER=http://localhost:8080 \
 ```
 
 AI 应把 `consoleUrl` 与 `requestId` 告知用户；用户批准后，以完全相同的参数加上 `approvalId: "<requestId>"` 重发。BFF 会校验请求摘要、连接、用户、操作与有效期，通过后原子性消费该批准并执行一次；重放或参数不一致都不会执行。
+
+### 大结果与按需字段
+
+每个工具都支持可选 `download`：`auto`（默认，>16 KiB 转存）、`always`（总是转存）、`never`（仅内联，上限 256 KiB）。当返回 `status: download_ready` 时，AI 可用返回的 `downloadToken` 下载完整数据后本地解析，避免把大结果塞进上下文：
+
+```bash
+curl -H "Authorization: Bearer <downloadToken>" "<downloadUrl>" -o /tmp/honlader-result.json
+```
+
+人类用户可直接在本人 Console 会话中打开 `downloadUrl`。`downloadToken` 10 分钟有效，仅存哈希，领取写审计。`console_listUsers` 的 `fields` 参数让 AI 自行决定返回哪些字段（`id` 始终返回，留空返回全部），支持 `creationDate`、`displayName`、`firstName`、`lastName`、`email`、`state`、`type`、`username`。`console_listEvents` 的 `from`/`to` 为 ISO-8601 时间区间，`from` 对应上游 `creation_date`，指定 `to` 时按升序扫描 `[from, to)`（上限 4000 条）。
 
 ## 开发与依赖
 

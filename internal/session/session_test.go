@@ -104,12 +104,12 @@ func TestDeviceAuthorizationDelegationAndApproval(t *testing.T) {
 	delegated.Store(true)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	res, err := s.DoTool(ctx, http.MethodPost, "/api/v1/users", nil, []byte(`{}`), "", "", "createUser")
+	res, err := s.DoTool(ctx, http.MethodPost, "/api/v1/users", nil, []byte(`{}`), "", "", "createUser", "")
 	if err != nil || res.Status != http.StatusOK || !strings.Contains(string(res.Body), `"requestId":"req-1"`) {
 		t.Fatalf("Ask response = %+v, %v", res, err)
 	}
 	approved.Store(true)
-	res, err = s.DoTool(ctx, http.MethodPost, "/api/v1/users", nil, []byte(`{}`), "", "req-1", "createUser")
+	res, err = s.DoTool(ctx, http.MethodPost, "/api/v1/users", nil, []byte(`{}`), "", "req-1", "createUser", "")
 	if err != nil || res.Status != http.StatusCreated || string(res.Body) != `{"id":"u1"}` {
 		t.Fatalf("continuation = %+v, %v", res, err)
 	}

@@ -116,6 +116,11 @@ func buildSchema(o Op) map[string]any {
 		"type":        "string",
 		"description": "For Ask-policy operations: pass the requestId from a previous approval_required response after the user has approved it at consoleUrl. Request parameters must be identical; otherwise a new approval is required.",
 	}
+	props["download"] = map[string]any{
+		"type":        "string",
+		"enum":        []string{"auto", "always", "never"},
+		"description": "Large-result control: auto (default, spool when >16 KiB), always (always return a short-lived download link + downloadToken for script parsing), never (inline only, up to 256 KiB).",
+	}
 	out := map[string]any{"type": "object", "properties": props}
 	if len(required) > 0 {
 		out["required"] = required
@@ -162,12 +167,13 @@ func call(ctx context.Context, sess *session.Session, o Op, args map[string]any)
 	}
 	orgID, _ := args["orgId"].(string)
 	approvalID, _ := args["approvalId"].(string)
+	download, _ := args["download"].(string)
 
 	var payload []byte
 	if o.Body != nil {
 		payload, _ = json.Marshal(body)
 	}
-	resp, err := sess.DoTool(ctx, o.Method, path, query, payload, orgID, approvalID, o.ID)
+	resp, err := sess.DoTool(ctx, o.Method, path, query, payload, orgID, approvalID, o.ID, download)
 	if err != nil {
 		return text("request failed: " + err.Error()), nil, nil
 	}

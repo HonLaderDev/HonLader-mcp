@@ -30,7 +30,7 @@ func RegisterStack(s *mcp.Server, sess *session.Session) {
 				}
 			}
 			approvalID, _ := args["approvalId"].(string)
-			resp, err := sess.DoTool(ctx, "POST", "/api/v1/mcp/ops", url.Values{}, mustJSON(payload), "", approvalID, name)
+			resp, err := sess.DoTool(ctx, "POST", "/api/v1/mcp/ops", url.Values{}, mustJSON(payload), "", approvalID, name, "")
 			if err != nil {
 				return text("request failed: " + err.Error()), nil, nil
 			}

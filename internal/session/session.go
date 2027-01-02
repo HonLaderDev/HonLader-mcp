@@ -516,7 +516,7 @@ func (s *Session) Do(ctx context.Context, method, path string, query url.Values,
 //
 // DoTool: call an MCP tool with an optional approval ID and canonical request digest.
 // Under Ask policy the BFF returns HTTP 200 approval_required immediately; never poll.
-func (s *Session) DoTool(ctx context.Context, method, path string, query url.Values, body []byte, orgID, approvalID, opID string) (Result, error) {
+func (s *Session) DoTool(ctx context.Context, method, path string, query url.Values, body []byte, orgID, approvalID, opID, download string) (Result, error) {
 	if err := s.Ensure(ctx); err != nil {
 		return Result{}, err
 	}
@@ -548,6 +548,9 @@ func (s *Session) DoTool(ctx context.Context, method, path string, query url.Val
 		req.Header.Set("X-HonLader-Approval-Id", approvalID)
 		sum := sha256.Sum256([]byte(strings.Join([]string{method, path, query.Encode(), string(body), orgID, opID}, "\n")))
 		req.Header.Set("X-HonLader-Request-Digest", hex.EncodeToString(sum[:]))
+	}
+	if download != "" {
+		req.Header.Set("X-HonLader-Download", download)
 	}
 	resp, err := s.httpClient.Do(req)
 	if err != nil {

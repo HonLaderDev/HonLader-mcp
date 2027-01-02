@@ -1035,6 +1035,15 @@
           "type": "string"
         },
         "description": "fuzzy match on username or email"
+      },
+      {
+        "name": "fields",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "comma-separated fields to include (id always included; empty returns all)"
       }
     ],
     "highRisk": false
