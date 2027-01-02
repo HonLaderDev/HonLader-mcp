@@ -40,7 +40,7 @@ go build -o bin/honlader-mcp ./cmd/server
 
 ## 远程接入（Streamable HTTP）
 
-由部署方提供 HTTPS 公开地址（如 `https://<你的域名>/mcp`），在 AI 客户端填入该 URL。客户端按 RFC 9728 发现受保护资源元数据并完成 OAuth 授权；远程 MCP 校验资源令牌后换取受用户委托约束的 BFF 令牌，不维护进程级全局用户。
+由部署方提供公开地址（如 `https://<你的域名>/mcp`，本机开发可用 `http://localhost:8080/mcp`），在 AI 客户端填入该 URL。客户端按 RFC 9728 发现受保护资源元数据并完成 OAuth 授权；远程 MCP 校验资源令牌后换取受用户委托约束的 BFF 令牌，不维护进程级全局用户。
 
 ```bash
 HONLADER_MCP_MODE=http \
@@ -51,7 +51,9 @@ HONLADER_ISSUER=http://localhost:8080 \
 ./bin/honlader-mcp
 ```
 
-`HONLADER_MCP_PUBLIC_URL` 必须为 HTTPS 且以 `/mcp` 结尾。HonLader-server 可通过 `roles.mcp` 与 `mcp.public_url` 托管该进程。
+`HONLADER_MCP_PUBLIC_URL` 必须以 `/mcp` 结尾；公网部署必须使用 HTTPS，本机回环地址可用 HTTP。HonLader-server 可通过 `roles.mcp` 与 `mcp.public_url` 托管该进程。
+
+授权服务器支持 RFC 7591 动态客户端注册（`/oauth/mcp/register`），仅接受带显式端口的 loopback 回调（`http://localhost:<port>`、`http://127.0.0.1:<port>`、`http://[::1]:<port>`）且强制 PKCE S256，因此 CodeBuddy、Claude Code 等本地 MCP 宿主无需预注册 `CONSOLE_MCP_OAUTH_CLIENTS` 即可完成浏览器授权；非 loopback 宿主仍通过 `CONSOLE_MCP_OAUTH_CLIENTS` 精确白名单接入。
 
 ## 工具
 
